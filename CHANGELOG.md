@@ -9,6 +9,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Dependencies
 - **ch.admin.bit.jeap:jeap-spring-boot-parent**: 41.46.0 → 42.0.0 (major)
+- Tests adapted to REST Assured 7: explicit `io.rest-assured:json-path-gpath` test dependency
 
 ## [16.25.0] - 2026-12-02
 
