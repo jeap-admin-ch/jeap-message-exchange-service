@@ -39,7 +39,7 @@
     <packaging>pom</packaging>
 
     <properties>
-        <netty.version>4.2.21.Final-oracle-00001</netty.version>
+        <netty.version>4.2.21.Final</netty.version>
         <maven.javadoc.skip>false</maven.javadoc.skip>
         <sonar.coverage.exclusions>**/Pacticipants.java,**/PactProviderTestBase.java</sonar.coverage.exclusions>
         <aalto-xml.version>1.4.0</aalto-xml.version>

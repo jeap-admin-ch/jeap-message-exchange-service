@@ -9,7 +9,6 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Dependencies
 - **ch.admin.bit.jeap:jeap-spring-boot-parent**: 42.0.0 → 42.2.0 (minor)
-- **io.netty:netty-bom**: 4.2.21.Final → 4.2.21.Final-oracle-00001 (patch)
 
 ## [17.0.0] - 2026-12-03
 
