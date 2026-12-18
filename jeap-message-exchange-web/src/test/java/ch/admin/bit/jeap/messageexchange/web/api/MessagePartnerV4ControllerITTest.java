@@ -11,6 +11,7 @@ import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplic
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
 import lombok.SneakyThrows;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -28,6 +29,8 @@ import javax.xml.stream.XMLStreamException;
 import java.io.ByteArrayInputStream;
 import java.util.*;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static ch.admin.bit.jeap.messageexchange.web.api.DownloadMetrics.completedDownloads;
 import static ch.admin.bit.jeap.messageexchange.web.api.HeaderNames.*;
 import static ch.admin.bit.jeap.messageexchange.web.api.QueryParameterNames.QUERY_PARAM_PARTNER_EXTERNAL_REFERENCE;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -51,6 +54,9 @@ class MessagePartnerV4ControllerITTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
     private static final String XML_CONTENT = "<content>test</content>";
 
     private static final SemanticApplicationRole B2B_MESSAGE_OUT_READ = SemanticApplicationRole.builder()
@@ -292,6 +298,7 @@ class MessagePartnerV4ControllerITTest {
 
     @Test
     void getMessage_whenPresent_thenReturnsContent() throws Exception {
+        double completedDownloadsBefore = completedDownloads(meterRegistry, "partner_v4");
         UUID messageId = UUID.randomUUID();
         String bpId = UUID.randomUUID().toString();
         MessageContent messageContent = new MessageContent(new ByteArrayInputStream("123".getBytes(UTF_8)), 3);
@@ -311,6 +318,9 @@ class MessagePartnerV4ControllerITTest {
 
         verify(messageExchangeService, times(1))
                 .getMessageFromInternalApplication(bpId, messageId, MediaType.APPLICATION_XML_VALUE);
+
+        // the download is monitored with the api tag of this endpoint
+        assertThat(completedDownloads(meterRegistry, "partner_v4")).isEqualTo(completedDownloadsBefore + 1);
     }
 
     @Test
@@ -616,6 +626,7 @@ class MessagePartnerV4ControllerITTest {
 
     @Test
     void getNextMessage_whenRequestOk_thenReturnsResult() throws Exception {
+        double completedDownloadsBefore = completedDownloads(meterRegistry, "partner_v4");
         String bpId = UUID.randomUUID().toString();
         UUID messageId = UUID.randomUUID();
         byte[] bytes = "<content>test</content>".getBytes(UTF_8);
@@ -636,6 +647,9 @@ class MessagePartnerV4ControllerITTest {
                 .andExpect(header().doesNotExist(HEADER_PARTNER_EXTERNAL_REFERENCE));
 
         verify(messageExchangeService, times(1)).getNextMessageFromInternalApplication(messageId, bpId, null, null, null);
+
+        // the download is monitored with the api tag of this endpoint
+        assertThat(completedDownloads(meterRegistry, "partner_v4")).isEqualTo(completedDownloadsBefore + 1);
     }
 
     @Test

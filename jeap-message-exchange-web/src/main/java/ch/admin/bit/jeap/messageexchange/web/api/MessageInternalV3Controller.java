@@ -7,6 +7,7 @@ import ch.admin.bit.jeap.messageexchange.web.api.exception.InvalidMetadataExcept
 import ch.admin.bit.jeap.messageexchange.web.api.exception.UnsupportedMediaTypeException;
 import ch.admin.bit.jeap.messageexchange.web.api.mdc.MessageIdBpIdMdcCloseable;
 import ch.admin.bit.jeap.messageexchange.web.api.stream.ControllerStreams;
+import ch.admin.bit.jeap.messageexchange.web.api.stream.DownloadMonitor;
 import io.micrometer.core.annotation.Timed;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -41,6 +42,7 @@ public class MessageInternalV3Controller {
 
     private final MessageExchangeService messageExchangeService;
     private final ControllerStreams controllerStreams;
+    private final DownloadMonitor downloadMonitor;
     private final MetadataConverter metadataConverter;
 
     @PutMapping(value = "/{messageId}")
@@ -101,7 +103,8 @@ public class MessageInternalV3Controller {
         try (var _ = MessageIdBpIdMdcCloseable.mdcMessageId(messageId)) {
             log.debug("Received get message request for messageId {}", messageId);
             return messageExchangeService.getMessageFromPartner(messageId, accept)
-                    .map(ControllerStreams::toResponseEntityWithoutResponseHeaders)
+                    .map(content -> ControllerStreams.toResponseEntityWithoutResponseHeaders(
+                            downloadMonitor.monitor(content, DownloadMonitor.API_INTERNAL_V3, messageId)))
                     .orElseGet(() -> new ResponseEntity<>(HttpStatus.NOT_FOUND));
         }
     }

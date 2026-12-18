@@ -7,6 +7,7 @@ import ch.admin.bit.jeap.messageexchange.web.api.dto.MessagesResultDto;
 import ch.admin.bit.jeap.messageexchange.web.api.exception.InvalidBpIdException;
 import ch.admin.bit.jeap.messageexchange.web.api.mdc.MessageIdBpIdMdcCloseable;
 import ch.admin.bit.jeap.messageexchange.web.api.stream.ControllerStreams;
+import ch.admin.bit.jeap.messageexchange.web.api.stream.DownloadMonitor;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import io.micrometer.core.annotation.Timed;
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,6 +52,7 @@ public class MessagePartnerV3Controller {
 
     private final MessageExchangeService messageExchangeService;
     private final ControllerStreams controllerStreams;
+    private final DownloadMonitor downloadMonitor;
     private final ServletSemanticAuthorization jeapSemanticAuthorization;
 
     @PutMapping(value = "/{messageId}", consumes = MediaType.APPLICATION_XML_VALUE)
@@ -113,7 +115,8 @@ public class MessagePartnerV3Controller {
             validateAuthorizedForBpId(bpId, Roles.MESSAGE_OUT, Roles.READ);
             log.debug("Received get message request for messageId {} and bpId {}", messageId, bpId);
             return messageExchangeService.getMessageContentFromInternalApplication(bpId, messageId)
-                    .map(ControllerStreams::toResponseEntityWithoutResponseHeaders)
+                    .map(content -> ControllerStreams.toResponseEntityWithoutResponseHeaders(
+                            downloadMonitor.monitor(content, DownloadMonitor.API_PARTNER_V3, messageId)))
                     .orElseGet(() -> new ResponseEntity<>(HttpStatus.NOT_FOUND));
         }
     }
@@ -132,7 +135,9 @@ public class MessagePartnerV3Controller {
             validateAuthorizedForBpId(bpId, Roles.MESSAGE_OUT, Roles.READ);
             log.debug("Received get next message request with lastMessageId {}, bpId {}, partnerTopic {}, topicName {}", lastMessageId, bpId, partnerTopic, topicName);
             return messageExchangeService.getNextMessageFromInternalApplication(lastMessageId, bpId, partnerTopic, topicName, null)
-                    .map(nextMessageResultDto -> ControllerStreams.toResponseWithHeaders(nextMessageResultDto.messageContent(), nextMessageResultDto.messageId().toString(), null, null, null))
+                    .map(nextMessageResultDto -> ControllerStreams.toResponseWithHeaders(
+                            downloadMonitor.monitor(nextMessageResultDto.messageContent(), DownloadMonitor.API_PARTNER_V3, nextMessageResultDto.messageId()),
+                            nextMessageResultDto.messageId().toString(), null, null, null))
                     .orElseGet(() -> new ResponseEntity<>(HttpStatus.NOT_FOUND));
         }
     }

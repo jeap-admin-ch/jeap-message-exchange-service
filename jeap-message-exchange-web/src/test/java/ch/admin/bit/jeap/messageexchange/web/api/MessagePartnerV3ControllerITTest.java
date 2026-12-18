@@ -9,6 +9,7 @@ import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplic
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
 import lombok.SneakyThrows;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -27,6 +28,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static ch.admin.bit.jeap.messageexchange.web.api.DownloadMetrics.completedDownloads;
 import static ch.admin.bit.jeap.messageexchange.web.api.HeaderNames.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.mockito.Mockito.*;
@@ -48,6 +51,9 @@ class MessagePartnerV3ControllerITTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
     private static final String XML_CONTENT = "<content>test</content>";
 
     private static final SemanticApplicationRole B2B_MESSAGE_OUT_READ = SemanticApplicationRole.builder()
@@ -245,6 +251,7 @@ class MessagePartnerV3ControllerITTest {
 
     @Test
     void getMessage_whenPresent_thenReturnsContent() throws Exception {
+        double completedDownloadsBefore = completedDownloads(meterRegistry, "partner_v3");
         UUID messageId = UUID.randomUUID();
         String bpId = UUID.randomUUID().toString();
         MessageContent messageContent = new MessageContent(new ByteArrayInputStream("123".getBytes(UTF_8)), 3);
@@ -260,6 +267,9 @@ class MessagePartnerV3ControllerITTest {
 
         verify(messageExchangeService, times(1))
                 .getMessageContentFromInternalApplication(bpId, messageId);
+
+        // the download is monitored with the api tag of this endpoint
+        assertThat(completedDownloads(meterRegistry, "partner_v3")).isEqualTo(completedDownloadsBefore + 1);
     }
 
     @Test
@@ -473,6 +483,7 @@ class MessagePartnerV3ControllerITTest {
 
     @Test
     void getNextMessage_whenRequestOk_thenReturnsResult() throws Exception {
+        double completedDownloadsBefore = completedDownloads(meterRegistry, "partner_v3");
         String bpId = UUID.randomUUID().toString();
         UUID messageId = UUID.randomUUID();
         byte[] bytes = "<content>test</content>".getBytes(UTF_8);
@@ -491,6 +502,9 @@ class MessagePartnerV3ControllerITTest {
                 .andExpect(header().string(HEADER_MESSAGE_ID, messageIdFromDatabase.toString()));
 
         verify(messageExchangeService, times(1)).getNextMessageFromInternalApplication(messageId, bpId, null, null, null);
+
+        // the download is monitored with the api tag of this endpoint
+        assertThat(completedDownloads(meterRegistry, "partner_v3")).isEqualTo(completedDownloadsBefore + 1);
     }
 
     private JeapAuthenticationToken createAuthenticationForBpRoles(String bpId, SemanticApplicationRole... roles) {

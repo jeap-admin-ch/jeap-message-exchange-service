@@ -44,6 +44,37 @@ One timer per resource and operation — request rate (`_count`) and latency his
 | `jeap_mes_internal_controller_send_message` | — | Internal application publishes an outbound message (internal API PUT) |
 | `jeap_mes_internal_controller_get_message` | — | Internal application downloads an inbound message |
 
+The `*_get_message` and `*_get_next_message` timers stop when the controller hands out the body stream, before
+the body is transferred to the client. The download timers below measure the body transfer up to the server's network
+buffers.
+
+### Message downloads
+
+Recorded for every message body download (partner v3 and v4 `GET /messages/{messageId}` and `.../next`, internal
+v3 `GET /messages/{messageId}`) when the body stream is closed.
+
+| Time series | Type | Labels | Purpose |
+| --- | --- | --- | --- |
+| `jeap_mes_message_download` | Timer | `api=partner_v3\|partner_v4\|internal_v3`, `outcome=completed\|aborted`, `cause=none\|s3\|client` | Duration from the controller handing out the body stream until the stream is closed, i.e. until the body has been handed to the network stack (Tomcat's response buffer and the socket buffers) or the download was aborted. It does not measure until the client has received the body: for bodies that fit into these buffers, it is about the time to read the body from S3 |
+| `jeap_mes_message_download_bytes` | Distribution summary (bytes) | `api`, `outcome` | Bytes read from S3 per download — the message size distribution for completed downloads |
+
+An aborted download is a download whose body was not written to the end. The `cause` label tells where it broke
+off:
+
+- `s3` — reading the body from S3 failed after S3 had answered (connection reset, socket timeout after
+  `s3-timeout`, premature end of the stream). What the client receives depends on whether Tomcat's response
+  buffer (8 KB by default) had already been sent:
+  - If it had, status 200 and `Content-Length` are already sent: the client receives fewer bytes than
+    `Content-Length` — the message content read so far, followed by the Spring Boot error body rendered with
+    status 200 (e.g. `<Map><timestamp>…</timestamp><status>200</status><error>OK</error></Map>`, or the JSON
+    equivalent, depending on the `Accept` header). The MES then closes the connection.
+  - If it had not, the response is not committed yet: the client receives a clean 500 without message content.
+- `client` — writing the body to the client failed, or the response was closed before the body was written to
+  the end (client or proxy closed the connection, server shutdown). A client that has gone away is only noticed
+  once a later write to it fails. For bodies that fit into one network write (a few KB), the server does not
+  notice it at all — neither the metric nor the Tomcat log shows it. Whether a client received the response is
+  visible at the ingress, e.g. as nginx status `499` and in `$bytes_sent`.
+
 ### Database operations
 
 One timer per repository operation — query rate and duration.
@@ -93,6 +124,9 @@ Watch in particular:
 
 - `jeap_mes_malware_scan_result_counter` vs. partner upload counts — a widening gap means messages are stuck
   in `SCAN_PENDING` (e.g. bucket scanning disabled while MES scanning is enabled).
+- `jeap_mes_message_download_seconds_count{outcome="aborted"}` — downloads whose body broke off (truncated 200
+  responses, or a 500 if S3 failed before the first response buffer was sent).
+  `cause="s3"` points to the object storage, `cause="client"` to the client or the network/ingress in between.
 - Error-level log statements from scan result processing — scan results are acknowledged even when
   processing fails, so the log is the only trace (see
   [Message Flows](message-flows.md#inbound-malware-scan-result-processing)).
@@ -120,3 +154,4 @@ operations are implemented idempotently and are safe for client retries — see
 | Temporary error (DB connection, S3 temporarily unavailable) | Logged at WARN, retried; then logged at ERROR and answered with an appropriate error status. S3 upload retries only apply to bodies up to `upload-retry-memory-buffer-threshold` (default 1 MB), which are buffered in memory; larger bodies are streamed and fail fast with the actual S3 error — the client should retry the idempotent PUT |
 | Permanent error | Logged at ERROR, answered with an appropriate error status |
 | Failed malware scan result processing | Logged at ERROR, SQS message acknowledged (no redelivery); the message stays fail-closed |
+| Aborted message download (S3 read or client write fails while the body is streamed) | Once the first response buffer (8 KB) has been sent, status 200 and headers are already on the wire: the client receives fewer bytes than `Content-Length` (message content followed by the Spring Boot error body) and the connection is closed. An S3 failure before that results in a 500. Logged at WARN (`Message download aborted: cause=..., api=..., messageId=...`) and counted in `jeap_mes_message_download_seconds_count{outcome="aborted"}`. For an S3 failure, Tomcat additionally logs `Servlet.service() for servlet [dispatcherServlet] ... threw exception` at ERROR, without traceId and messageId. The client should retry the idempotent GET |

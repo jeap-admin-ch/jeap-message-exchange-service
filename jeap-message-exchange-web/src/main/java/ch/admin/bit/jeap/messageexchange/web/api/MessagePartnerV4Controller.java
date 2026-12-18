@@ -9,6 +9,7 @@ import ch.admin.bit.jeap.messageexchange.web.api.exception.InvalidBpIdException;
 import ch.admin.bit.jeap.messageexchange.web.api.exception.UnsupportedMediaTypeException;
 import ch.admin.bit.jeap.messageexchange.web.api.mdc.MessageIdBpIdMdcCloseable;
 import ch.admin.bit.jeap.messageexchange.web.api.stream.ControllerStreams;
+import ch.admin.bit.jeap.messageexchange.web.api.stream.DownloadMonitor;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.ServletSemanticAuthorization;
 import io.micrometer.core.annotation.Timed;
 import io.swagger.v3.oas.annotations.Operation;
@@ -48,6 +49,7 @@ public class MessagePartnerV4Controller {
 
     private final MessageExchangeService messageExchangeService;
     private final ControllerStreams controllerStreams;
+    private final DownloadMonitor downloadMonitor;
     private final ServletSemanticAuthorization jeapSemanticAuthorization;
     private final MetadataConverter metadataConverter;
 
@@ -120,7 +122,7 @@ public class MessagePartnerV4Controller {
             log.debug("Received get message request for messageId {} and bpId {}", messageId, bpId);
             return messageExchangeService.getMessageFromInternalApplication(bpId, messageId, accept)
                     .map(message -> ControllerStreams.toResponseWithHeaders(
-                            message.messageContent(),
+                            downloadMonitor.monitor(message.messageContent(), DownloadMonitor.API_PARTNER_V4, message.messageId()),
                             message.messageId().toString(),
                             message.partnerTopic(),
                             message.partnerExternalReference(),
@@ -146,7 +148,7 @@ public class MessagePartnerV4Controller {
             log.debug("Received get next message request with lastMessageId {}, bpId {}, partnerTopic {}, topicName {}, partnerExternalReference {}", lastMessageId, bpId, partnerTopic, topicName, partnerExternalReference);
             return messageExchangeService.getNextMessageFromInternalApplication(lastMessageId, bpId, partnerTopic, topicName, partnerExternalReference)
                     .map(nextMessageResultDto -> ControllerStreams.toResponseWithHeaders(
-                            nextMessageResultDto.messageContent(),
+                            downloadMonitor.monitor(nextMessageResultDto.messageContent(), DownloadMonitor.API_PARTNER_V4, nextMessageResultDto.messageId()),
                             nextMessageResultDto.messageId().toString(),
                             nextMessageResultDto.partnerTopic(),
                             nextMessageResultDto.partnerExternalReference(),

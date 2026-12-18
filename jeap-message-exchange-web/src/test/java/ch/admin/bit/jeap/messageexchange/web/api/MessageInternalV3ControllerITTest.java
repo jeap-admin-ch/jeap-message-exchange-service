@@ -9,6 +9,7 @@ import ch.admin.bit.jeap.messageexchange.domain.malwarescan.ScanStatus;
 import ch.admin.bit.jeap.security.resource.semanticAuthentication.SemanticApplicationRole;
 import ch.admin.bit.jeap.security.resource.token.JeapAuthenticationToken;
 import ch.admin.bit.jeap.security.test.resource.JeapAuthenticationTestTokenBuilder;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static ch.admin.bit.jeap.messageexchange.web.api.DownloadMetrics.completedDownloads;
 import static ch.admin.bit.jeap.messageexchange.web.api.HeaderNames.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,6 +58,9 @@ class MessageInternalV3ControllerITTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @Captor
     private ArgumentCaptor<Message> messageCaptor;
@@ -349,6 +354,7 @@ class MessageInternalV3ControllerITTest {
 
     @Test
     void getMessageFromPartner_messageExists_thenReturnsMessage() throws Exception {
+        double completedDownloadsBefore = completedDownloads(meterRegistry, "internal_v3");
         UUID messageId = UUID.randomUUID();
         String xmlContent = "<content>test</content>";
         byte[] xmlContentBytes = xmlContent.getBytes();
@@ -360,6 +366,9 @@ class MessageInternalV3ControllerITTest {
                                 .with(authentication(createAuthenticationForUserRoles(B2B_MESSAGE_IN_READ))))
                 .andExpect(status().isOk())
                 .andExpect(content().string(xmlContent));
+
+        // the download is monitored with the api tag of this endpoint
+        assertThat(completedDownloads(meterRegistry, "internal_v3")).isEqualTo(completedDownloadsBefore + 1);
     }
 
     @Test

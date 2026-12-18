@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [18.3.0] - 2026-12-21
+
+### Added
+
+- New timer jeap_mes_message_download (tags api, outcome=completed|aborted, cause=none|s3|client) and distribution summary jeap_mes_message_download_bytes measuring message body downloads until the body has been handed to the network stack; the @Timed controller timers stop before the body is sent
+- Aborted message downloads (S3 read failures, giving a truncated 200 or a 500, and client disconnects) are logged at WARN with the messageId
+
 ## [18.2.0] - 2026-12-18
 
 ### Dependencies
